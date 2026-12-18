@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi plata: deudas y gastos</title>
+<meta name="claude:search" content="Control de finanzas personales en pesos colombianos con pestañas de ingresos, gastos fijos por categoría, gastos diarios, deudas con tasas, simulador de abonos y calendario con casillas.">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#102a27;--mut:#54706c;--line:#d3e0dc;--pri:#0b6b5d;--onpri:#fff;--bad:#b3362b;--sun:#f2b705;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1b19;--card:#152926;--ink:#e8f2ef;--mut:#9bb6b1;--line:#2a443f;--pri:#4cc2ac;--onpri:#06211c;--bad:#ff8b7e;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d1b19;--card:#152926;--ink:#e8f2ef;--mut:#9bb6b1;--line:#2a443f;--pri:#4cc2ac;--onpri:#06211c;--bad:#ff8b7e;color-scheme:dark}
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:12px 16px 40px}
+#nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#nav button{background:var(--card);color:var(--ink);border:1px solid var(--line);white-space:nowrap}
+#nav button.on{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
+h2{font-size:1.05rem;margin:22px 0 8px}
+.hero{border-bottom:4px solid var(--sun);padding:8px 0 14px}
+.big{font-size:2.5rem;font-weight:800;font-variant-numeric:tabular-nums}
+.mut{color:var(--mut);font-size:.88rem}.bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.row.h{background:none;border:0;font-weight:700;padding:4px 2px}
+.bt{display:flex;gap:6px;flex:none}
+progress{width:100%;height:12px;accent-color:var(--pri)}
+button,input,select{font:inherit;border-radius:8px;border:1px solid var(--line);padding:10px;background:var(--card);color:var(--ink)}
+button{background:var(--pri);color:var(--onpri);border:0;font-weight:600}
+button.sec{background:none;color:var(--pri);border:1px solid var(--line)}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:8px}.f .w{grid-column:1/-1}
+label{font-size:.82rem;color:var(--mut)}
+input,select{width:100%;min-width:0}
+th,td{padding:4px;text-align:right;white-space:nowrap}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main>
+<div id="estado" class="mut" role="status">Cargando tus datos…</div>
+<div id="app" hidden>
+
+<section id="v-res">
+<div class="hero"><div class="mut">Puedes gastar sin afectar tus pagos</div><div class="big" id="libre">…</div><div class="mut" id="detalle"></div></div>
+<h2>Análisis financiero</h2><div id="ana"></div>
+<h2>Gastos del mes por categoría</h2><div id="rcats"></div>
+<button class="sec" id="csv" hidden>Descargar historial para Excel</button>
+</section>
+
+<section id="v-ing" hidden>
+<h2>Agregar ingreso</h2>
+<div class="f"><input class="w" id="ni" placeholder="Ej: Sueldo, prima, me paga Juan" aria-label="Concepto"><input id="nv" inputmode="numeric" placeholder="Valor" aria-label="Valor"><select id="nt" aria-label="Tipo"><option value="m">Se repite cada mes</option><option value="u">Una sola vez</option></select><div class="w" id="nmw" hidden><label for="nm">Mes en que llega</label><input id="nm" type="month"></div><button class="w" id="iadd">Agregar ingreso</button></div>
+<h2>Mis ingresos</h2><div id="ilist"></div>
+</section>
+
+<section id="v-fij" hidden>
+<h2>Agregar gasto fijo</h2>
+<div class="f"><input class="w" id="fn" placeholder="Ej: Pasajes, arriendo, internet" aria-label="Nombre"><input id="fc" list="cl" placeholder="Categoría" aria-label="Categoría"><input id="fv" inputmode="numeric" placeholder="Valor al mes" aria-label="Valor"><button class="w" id="fadd">Agregar gasto fijo</button></div>
+<datalist id="cl"></datalist>
+<h2>Mis gastos fijos</h2><div id="flist"></div>
+</section>
+
+<section id="v-gas" hidden>
+<h2>Anotar gasto</h2>
+<div class="f"><input id="gv" inputmode="numeric" placeholder="Valor" aria-label="Valor"><input id="gc" list="cl" placeholder="Categoría" aria-label="Categoría"><input class="w" id="gn" placeholder="Nota (opcional)" aria-label="Nota"><button class="w" id="gadd">Guardar gasto</button></div>
+<h2>Límite de gastos variables al mes</h2>
+<div class="f"><input id="tope" inputmode="numeric" aria-label="Límite"><button class="sec" id="gtope">Guardar límite</button></div>
+<h2>Este mes por categoría</h2><div id="gcats"></div>
+<h2>Historial</h2><div id="hist"></div>
+</section>
+
+<section id="v-deu" hidden>
+<h2>Mis deudas</h2><div id="dlist"></div>
+<h2 id="dtit">Agregar deuda</h2>
+<div class="f"><input class="w" id="dn" placeholder="Nombre (banco, persona, tarjeta…)" aria-label="Nombre"><div><label for="dt">Cuánto debes hoy</label><input id="dt" inputmode="numeric"></div><div><label for="dc">Cuota mensual</label><input id="dc" inputmode="numeric"></div><div><label for="de">Tasa EA (%)</label><input id="de" inputmode="decimal" placeholder="0 si no cobra"></div><div><label for="di">Primera cuota</label><input id="di" type="month"></div><button class="w" id="dadd">Guardar deuda</button></div>
+<h2>Simulador de abono a capital</h2>
+<div class="f"><select id="ad" aria-label="Deuda"></select><input id="ab" inputmode="numeric" placeholder="Abono extra hoy" aria-label="Abono"><select class="w" id="am" aria-label="Modalidad"><option value="p">Reducir plazo (misma cuota)</option><option value="c">Reducir cuota (mismo plazo)</option></select></div>
+<div id="aout" style="margin-top:8px"></div>
+<h2>Tabla de amortización</h2>
+<div style="overflow-x:auto"><table id="atab" style="border-collapse:collapse;font-size:.8rem;width:100%"></table></div>
+<button class="sec" id="acsv" hidden style="margin-top:8px">Descargar tabla para Excel</button>
+</section>
+
+<section id="v-cal" hidden>
+<h2>Calendario</h2><select id="mes" aria-label="Mes"></select>
+<div id="pend" style="margin-top:8px"></div>
+</section>
+
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>(n<0?'-$':'$')+Math.abs(Math.round(n)).toLocaleString('es-CO');
+const num=s=>Number(String(s).replace(/\D/g,''));
+const hoy=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const sumaMes=(m,n)=>{const [a,b]=m.split('-').map(Number);return new Date(Date.UTC(a,b-1+n,1)).toISOString().slice(0,7)};
+const nombre=m=>new Date(m+'-15T12:00:00Z').toLocaleDateString('es-CO',{month:'long',year:'numeric'});
+const per=x=>x.per||x.f.slice(0,7);
+const suma=a=>a.reduce((s,m)=>s+m.v,0);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const fila=(a,b,...bt)=>{const r=el('div','row'),t=el('div');t.append(el('div',0,a),el('div','mut',b));r.append(t);if(bt.length){const g=el('div','bt');g.append(...bt);r.append(g)}return r};
+const boton=(t,f,sec)=>{const b=el('button',sec?'sec':'',t);b.onclick=f;return b};
+let cf=null;const quitar=fn=>{const b=boton('Quitar',()=>{if(cf!==b){cf=b;b.textContent='¿Seguro?';return}fn()},true);return b};
+const CATS=['Alimentación','Transporte','Hogar y servicios','Salud','Ocio','Educación','Otros'];
+
+function migrar(o){if(o.v===2)return o;
+const n={v:2,tope:o.tope||500000,mov:[],deb:[],inc:[],fij:[]};
+(o.tot||[3e6,8e6]).forEach((t,i)=>n.deb.push({id:'d'+i,n:['BBVA','Amiga'][i],tot:t,c:(o.c||[539000,2e6])[i],ea:(o.ea||[29.27,0])[i],ini:'2027-01'}));
+n.inc.push({id:'i0',n:'Sueldo',v:o.sueldo||3e6,fr:'m'});
+(o.ex||[{k:'c1',n:'Cobro de enero',v:1e6,m:'2027-01'},{k:'c2',n:'Ingreso adicional',v:750000,m:'2027-01'},{k:'c3',n:'Cobro de febrero',v:1e6,m:'2027-02'}]).forEach(e=>n.inc.push({id:e.k,n:e.n,v:e.v,fr:'u',m:e.m}));
+n.fij.push({id:'f0',n:'Gastos fijos',cat:'Otros',v:o.fijos||1e6});
+(o.mov||[]).forEach(m=>{const x={...m};
+if(m.k==='s'){x.t='in';x.ref='i0'}else if(m.k==='f'){x.t='fijo';x.ref='f0'}else if(/^d\d$/.test(m.t)){x.t='pago';x.ref='d'+m.t[1]}else if(m.t==='in'&&m.k)x.ref=m.k;
+n.mov.push(x)});
+return n}
+let S=migrar({}),dl=null,T=[],edit=null,ver=null;
+const saldo=d=>Math.max(0,d.tot-suma(S.mov.filter(m=>m.t==='pago'&&m.ref===d.id)));
+const tasa=d=>Math.pow(1+d.ea/100,1/12)-1;
+const pagMes=(d,m)=>suma(S.mov.filter(x=>x.t==='pago'&&x.ref===d.id&&per(x)===m));
+const inicio=d=>{const m=hoy().slice(0,7),b=d.ini>m?d.ini:m;return b===m&&pagMes(d,m)>=d.c?sumaMes(m,1):b};
+const hecho=(t,ref,m)=>S.mov.some(x=>x.t===t&&x.ref===ref&&(m?per(x)===m:true));
+const cats=()=>[...new Set([...CATS,...S.fij.map(f=>f.cat),...S.mov.filter(m=>m.cat).map(m=>m.cat)])];
+
+function plan(s,c,r){const p=[];let int=0;while(s>500&&p.length<240){const i=s*r,pg=Math.min(c,s+i);if(pg<=i)return null;int+=i;s+=i-pg;p.push(pg)}return s>500?null:{p,int,n:p.length}}
+const cuotaPara=(s,n,r)=>r?s*r/(1-Math.pow(1+r,-n)):s/n;
+function tabla(s,c,r,ini){const f=[];let m=ini;while(s>500&&f.length<240){const i=s*r,p=Math.min(c,s+i);if(p<=i)break;f.push([m,s,p-i,i,p,s-(p-i)]);s-=p-i;m=sumaMes(m,1)}return f}
+
+let guardar=async()=>{};
+async function cambiar(){pintar();try{await guardar();$('estado').textContent='Guardado'}catch(e){$('estado').textContent='No se pudo guardar. Revisa tu conexión y vuelve a intentarlo.'}}
+function nuevo(o){S.mov.push({id:Date.now()+''+Math.random().toString(36).slice(2,6),f:hoy(),...o});cambiar()}
+const id=()=>'x'+Date.now()+Math.random().toString(36).slice(2,5);
+
+function casilla(n,v,ok,marcar,desmarcar){const c=el('input');c.type='checkbox';c.checked=ok;c.disabled=ok&&!desmarcar;c.style.cssText='width:26px;height:26px;flex:none';c.setAttribute('aria-label',n);c.onchange=()=>c.checked?marcar():desmarcar();$('pend').append(fila(n,fmt(v)+(ok?' · hecho':' · pendiente'),c))}
+
+function pintar(){
+const mes=hoy().slice(0,7),delMes=S.mov.filter(m=>per(m)===mes),caja=S.mov.reduce((s,m)=>s+(m.t==='in'?m.v:-m.v),0);
+$('cl').textContent='';cats().forEach(c=>$('cl').append(new Option(c)));
+let res=0;S.fij.forEach(f=>{if(!hecho('fijo',f.id,mes))res+=f.v});
+S.deb.forEach(d=>{if(mes>=d.ini)res+=Math.min(saldo(d),Math.max(0,d.c-pagMes(d,mes)))});
+const gm=delMes.filter(m=>m.t==='gasto'),g=suma(gm),libre=Math.min(caja-res,S.tope-g);
+$('libre').textContent=fmt(libre);$('libre').className='big'+(libre<0?' bad':'');
+$('detalle').textContent='Dinero en mano '+fmt(caja)+'. Reservado para fijos y cuotas '+fmt(res)+'. Gastos del mes '+fmt(g)+' de '+fmt(S.tope)+'.';
+analizar(caja,mes);
+const porCat=(a,o)=>{o.textContent='';const c={};a.forEach(m=>c[m.cat||'Otros']=(c[m.cat||'Otros']||0)+m.v);const t=suma(a);Object.entries(c).sort((x,y)=>y[1]-x[1]).forEach(([k,v])=>o.append(fila(k,fmt(v)+' ('+Math.round(v/t*100)+'%)')));if(!t)o.append(fila('Sin gastos todavía',''))};
+porCat(gm,$('rcats'));porCat(gm,$('gcats'));
+// ingresos
+$('ilist').textContent='';S.inc.forEach(i=>$('ilist').append(fila(i.n,fmt(i.v)+(i.fr==='m'?' · cada mes':' · '+nombre(i.m)),quitar(()=>{S.inc=S.inc.filter(x=>x!==i);cambiar()}))));
+$('ilist').append(el('div','mut','Ingreso fijo al mes: '+fmt(suma(S.inc.filter(i=>i.fr==='m')))));
+// fijos
+$('flist').textContent='';const tf=suma(S.fij);
+[...new Set(S.fij.map(f=>f.cat))].forEach(c=>{const a=S.fij.filter(f=>f.cat===c),h=el('div','row h');h.append(el('span',0,c),el('span',0,fmt(suma(a))));$('flist').append(h);a.forEach(f=>$('flist').append(fila(f.n,fmt(f.v)+' al mes',quitar(()=>{S.fij=S.fij.filter(x=>x!==f);cambiar()}))))});
+$('flist').append(el('div','mut','Total gastos fijos: '+fmt(tf)));
+// gastos
+$('tope').value=S.tope;$('hist').textContent='';
+[...S.mov].reverse().slice(0,40).forEach(m=>{const nom=m.nota||m.cat||m.t;$('hist').append(fila((m.t==='in'?'+':'-')+fmt(m.v)+' '+nom,m.f+' · '+m.t,quitar(()=>{S.mov=S.mov.filter(x=>x!==m);cambiar()})))});
+// deudas
+$('dlist').textContent='';
+S.deb.forEach(d=>{const s=saldo(d),pl=plan(s,d.c,tasa(d)),r=el('div','row'),t=el('div');t.style.flex='1';
+t.append(el('div',0,d.n+(s?'':' ✅ pagada')),el('div','mut','Debes '+fmt(s)+' · tasa '+d.ea+'% EA · cuota '+fmt(d.c)+(s&&pl?' · termina en '+nombre(sumaMes(inicio(d),pl.n-1)):'')));
+const p=el('progress');p.max=Math.max(d.tot,1);p.value=d.tot-s;t.append(p);
+const b=el('div','bt');b.append(boton('Editar',()=>{edit=d.id;$('dn').value=d.n;$('dt').value=s;$('dc').value=d.c;$('de').value=d.ea;$('di').value=d.ini;$('dtit').textContent='Editar deuda';$('dtit').scrollIntoView()},true),quitar(()=>{S.deb=S.deb.filter(x=>x!==d);S.mov=S.mov.filter(m=>m.ref!==d.id);cambiar()}));
+r.append(t,b);$('dlist').append(r)});
+if(!S.deb.length)$('dlist').append(fila('Sin deudas','Agrega la primera abajo'));
+const sel=$('ad'),v=sel.value;sel.textContent='';S.deb.forEach(d=>sel.add(new Option(d.n,d.id)));if(v)sel.value=v;
+abonar();calendario(mes)}
+
+function analizar(caja,mes){const o=$('ana');o.textContent='';
+const act=S.deb.filter(d=>saldo(d)>0),cuotas=suma(act.map(d=>({v:d.c}))),ing=suma(S.inc.filter(i=>i.fr==='m')),pct=ing?Math.round(cuotas/ing*100):0;
+o.append(fila(!cuotas?'Sin deudas':pct>40?'Zona de riesgo':pct>30?'Zona de alerta':'Zona sana','Las cuotas son el '+pct+'% de tu ingreso fijo (sano: hasta 30%)'));
+const mg=ing-suma(S.fij)-cuotas-S.tope;
+o.append(fila((mg<0?'Te faltan ':'Te sobran ')+fmt(Math.abs(mg))+' al mes','Ingreso fijo menos gastos fijos, cuotas y tu límite de gastos'));
+const pls=act.map(d=>({d,pl:plan(saldo(d),d.c,tasa(d)),ini:inicio(d)}));
+if(!pls.length)return;
+if(pls.some(p=>!p.pl)){o.append(fila('Una cuota no alcanza a cubrir su deuda','Revisa las cuotas en Deudas'));return}
+const fin=pls.map(p=>sumaMes(p.ini,p.pl.n-1)).sort().pop();
+o.append(fila('Libre de deudas en '+nombre(fin),'Intereses estimados por pagar: '+fmt(suma(pls.map(p=>({v:p.pl.int}))))));
+let c=caja,peor=null;
+for(let k=0,m=mes;m<=fin;m=sumaMes(mes,++k)){
+S.inc.forEach(i=>{const toca=i.fr==='m'||i.m===m||(k===0&&i.m<m);if(toca&&!(i.fr==='m'?hecho('in',i.id,m):hecho('in',i.id)))c+=i.v});
+S.fij.forEach(f=>{if(!hecho('fijo',f.id,m))c-=f.v});
+c-=Math.max(0,S.tope-(k?0:suma(S.mov.filter(x=>x.t==='gasto'&&per(x)===mes))));
+pls.forEach(p=>{const j=(+m.slice(0,4)-+p.ini.slice(0,4))*12+(+m.slice(5)-+p.ini.slice(5));c-=p.pl.p[j]||0});
+if(!peor||c<peor.c)peor={c,m}}
+o.append(peor.c<0?fila('Alerta: te faltarían '+fmt(-peor.c),'Lo más apretado es '+nombre(peor.m)+'. Reduce gastos o acuerda más plazo'):fila('Tu plata alcanza','Lo mínimo que te quedaría es '+fmt(peor.c)+', en '+nombre(peor.m)))}
+
+function abonar(){const o=$('aout'),t=$('atab');o.textContent='';t.textContent='';T=[];
+const d=S.deb.find(x=>x.id===$('ad').value);if(!d)return;
+const ab=num($('ab').value),s=saldo(d),r=tasa(d),base=plan(s,d.c,r);
+if(!s||!base){o.append(fila(s?'La cuota no alcanza para esta deuda':'Esta deuda ya está pagada',''));return}
+const s2=s-Math.min(ab,s),ini=inicio(d),red=$('am').value==='p';let n2,i2,c2=d.c;
+if(red){const b=plan(s2,c2,r);n2=b?b.n:0;i2=b?b.int:0}else{n2=base.n;c2=s2?cuotaPara(s2,n2,r):0;i2=Math.max(0,c2*n2-s2)}
+const fin=n=>n?nombre(sumaMes(ini,n-1)):'sin deuda';
+o.append(fila('Saldo: '+fmt(s)+' → '+fmt(s2),'Tasa mensual usada: '+(r*100).toFixed(3)+'%'));
+o.append(fila('Hoy: '+base.n+' cuotas de '+fmt(d.c),'Intereses '+fmt(base.int)+'. Terminas en '+fin(base.n)));
+o.append(fila('Con abono: '+n2+' cuotas de '+fmt(c2),'Intereses '+fmt(i2)+'. Terminas en '+fin(n2)));
+const p=el('progress');p.max=base.int||1;p.value=i2;
+o.append(fila('Ahorras '+fmt(base.int-i2)+' en intereses',red?(base.n-n2)+' cuotas menos':'Tu cuota baja '+fmt(d.c-c2)+' al mes'));o.append(p);
+if(ab)o.append(boton('Registrar este abono',()=>{$('ab').value='';nuevo({t:'pago',ref:d.id,v:Math.min(ab,s),nota:'Abono a '+d.n})}));
+T=tabla(s2,c2,r,ini);
+t.innerHTML='<tr>'+['Mes','Saldo inicial','Capital','Intereses','Cuota','Saldo final'].map(h=>'<th>'+h+'</th>').join('')+'</tr>'+T.map(x=>'<tr style="border-top:1px solid var(--line)"><td style="text-align:left">'+x[0]+'</td>'+x.slice(1).map(v=>'<td>'+fmt(v)+'</td>').join('')+'</tr>').join('')}
+
+function calendario(hm){const s=$('mes');if(!s.options.length){for(let k=-1;k<18;k++){const m=sumaMes(hm,k);s.add(new Option(nombre(m),m))}ver=hm;s.onchange=()=>{ver=s.value;pintar()}}s.value=ver;$('pend').textContent='';
+const q=f=>()=>{S.mov=S.mov.filter(x=>!f(x));cambiar()};
+S.inc.forEach(i=>{if(i.fr!=='m'&&i.m!==ver)return;const es=x=>x.t==='in'&&x.ref===i.id&&per(x)===ver,x=S.mov.find(es);casilla(i.n+' (ingreso)',x?x.v:i.v,!!x,()=>nuevo({t:'in',v:i.v,ref:i.id,per:ver,nota:i.n}),q(es))});
+S.fij.forEach(f=>{const es=x=>x.t==='fijo'&&x.ref===f.id&&per(x)===ver,x=S.mov.find(es);casilla(f.n+' · '+f.cat,x?x.v:f.v,!!x,()=>nuevo({t:'fijo',v:f.v,ref:f.id,per:ver,cat:f.cat,nota:f.n}),q(es))});
+S.deb.forEach(d=>{if(ver<d.ini)return;const ps=S.mov.filter(x=>x.t==='pago'&&x.ref===d.id&&per(x)===ver),p=suma(ps),s=saldo(d);if(!s&&!p)return;const ok=!s||p>=d.c,fa=Math.min(s,d.c-p),es=x=>x.k==='q'&&x.ref===d.id&&per(x)===ver;casilla('Cuota '+d.n,ok?p:fa,ok,()=>nuevo({t:'pago',v:fa,ref:d.id,k:'q',per:ver,nota:'Cuota '+d.n}),ps.some(es)?q(es):null)});
+if(!$('pend').children.length)$('pend').append(fila('Nada en este mes',''))}
+
+// eventos
+const tabs=[['res','Resumen'],['ing','Ingresos'],['fij','Gastos fijos'],['gas','Gastos'],['deu','Deudas'],['cal','Calendario']];
+tabs.forEach(([k,n])=>{const b=el('button','',n);b.id='t-'+k;b.onclick=()=>{tabs.forEach(([j])=>{$('v-'+j).hidden=j!==k;$('t-'+j).className=j===k?'on':''});scrollTo(0,0)};$('nav').append(b)});$('t-res').click();
+$('nt').onchange=()=>$('nmw').hidden=$('nt').value!=='u';
+$('iadd').onclick=()=>{const n=$('ni').value.trim(),v=num($('nv').value),u=$('nt').value==='u',m=$('nm').value;if(!n||!v||(u&&!m)){$('ni').focus();return}S.inc.push({id:id(),n,v,fr:u?'u':'m',m:u?m:undefined});$('ni').value=$('nv').value='';cambiar()};
+$('fadd').onclick=()=>{const n=$('fn').value.trim(),v=num($('fv').value);if(!n||!v){$('fn').focus();return}S.fij.push({id:id(),n,v,cat:$('fc').value.trim()||'Otros'});$('fn').value=$('fv').value='';cambiar()};
+$('gadd').onclick=()=>{const v=num($('gv').value);if(!v){$('gv').focus();return}nuevo({t:'gasto',v,cat:$('gc').value.trim()||'Otros',nota:$('gn').value.trim()});$('gv').value=$('gn').value=''};
+$('gtope').onclick=()=>{S.tope=num($('tope').value);cambiar()};
+$('dadd').onclick=()=>{const n=$('dn').value.trim(),s=num($('dt').value),c=num($('dc').value),ea=parseFloat(String($('de').value).replace(',','.'))||0,ini=$('di').value||hoy().slice(0,7);if(!n||!c){$('dn').focus();return}
+const d=edit&&S.deb.find(x=>x.id===edit);if(d){d.tot=s+(d.tot-saldo(d));Object.assign(d,{n,c,ea,ini})}else S.deb.push({id:id(),n,tot:s,c,ea,ini});
+edit=null;$('dtit').textContent='Agregar deuda';['dn','dt','dc','de','di'].forEach(x=>$(x).value='');cambiar()};
+$('ad').onchange=$('ab').oninput=$('am').onchange=abonar;
+const bajar=(nombreArch,datos)=>{if(dl)dl.save({filename:nombreArch,data:datos}).catch(()=>{})};
+const q=s=>'"'+String(s||'').replace(/"/g,'""').replace(/^[=+\-@]/,"'$&")+'"';
+$('acsv').onclick=()=>bajar('amortizacion.csv','\ufeffmes;saldo inicial;capital;intereses;cuota;saldo final\n'+T.map(x=>[x[0],...x.slice(1).map(Math.round)].join(';')).join('\n'));
+$('csv').onclick=()=>bajar('mi-plata.csv','\ufefffecha;tipo;valor;categoria;nota\n'+S.mov.map(m=>[m.f,q(m.t),m.v,q(m.cat),q(m.nota)].join(';')).join('\n'));
+
+(async()=>{
+let db=null,user=null;
+try{if(window.claude){const t=new Promise(r=>setTimeout(()=>r([null,null]),10000));[db,user]=await Promise.race([Promise.all([claude.use('db'),claude.use('user')]),t]);claude.use('downloads').then(x=>{dl=x;$('csv').hidden=!x;$('acsv').hidden=!x})}}catch(e){}
+try{
+const uid=db&&user?await user.id():null;
+if(uid){const ref=db.collection('data/users/'+uid).doc('estado');
+const snap=await Promise.race([ref.get(),new Promise((_,n)=>setTimeout(n,10000))]);
+if(snap.exists)S=migrar(JSON.parse(snap.data().json));
+let cola=Promise.resolve();guardar=()=>cola=cola.catch(()=>{}).then(()=>ref.set({json:JSON.stringify(S)}));
+$('estado').textContent='Datos guardados en tu cuenta';
+}else{const r=localStorage.getItem('miplata');if(r)S=migrar(JSON.parse(r));
+guardar=async()=>localStorage.setItem('miplata',JSON.stringify(S));
+$('estado').textContent='Datos guardados solo en este navegador'}
+$('app').hidden=false;pintar();
+}catch(e){$('estado').textContent='No se pudieron cargar tus datos. Cierra y vuelve a abrir la página.'}
+})();
+</script>
+</body>
+</html>
